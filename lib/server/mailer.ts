@@ -33,7 +33,8 @@ const appUrl = () => process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
 
 /** Email d'activation de compte (double opt-in). */
 export async function sendVerificationEmail(email: string, token: string, name?: string): Promise<void> {
-  const url = `${appUrl().replace(/\/$/, '')}/verify-email?token=${encodeURIComponent(token)}`
+  // L'activation se fait côté API, qui redirige ensuite vers la page de résultat.
+  const url = `${appUrl().replace(/\/$/, '')}/api/auth/verify-email?token=${encodeURIComponent(token)}`
   const html = `
   <div style="font-family:system-ui,Arial,sans-serif;max-width:520px;margin:0 auto;color:#1a3322">
     <h2 style="color:#2d5530">Bienvenue sur Pétanque Pro ${name ? ', ' + name : ''} 🎉</h2>

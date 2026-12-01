@@ -10,8 +10,16 @@ import { Check } from '@/components/Icons'
 function VerifyEmailContent() {
   const router = useRouter()
   const params = useSearchParams()
+  // Les emails envoyés avant le correctif pointent ici avec ?token=… :
+  // on transmet le jeton à l'API d'activation, qui revient avec ?status=…
+  const token = params?.get('token')
+  const forwarding = !!token && !params?.get('status')
   const status = params?.get('status') || 'invalid'
   const [count, setCount] = useState(4)
+
+  useEffect(() => {
+    if (forwarding) window.location.replace(`/api/auth/verify-email?token=${encodeURIComponent(token!)}`)
+  }, [forwarding, token])
 
   useEffect(() => {
     if (status !== 'success') return
@@ -19,6 +27,17 @@ function VerifyEmailContent() {
     const go = setTimeout(() => router.push('/dashboard'), 4000)
     return () => { clearInterval(t); clearTimeout(go) }
   }, [status, router])
+
+  if (forwarding) {
+    return (
+      <div className="min-h-screen bg-petanque-sable-pale flex items-center justify-center">
+        <div className="text-center">
+          <BouleSvg className="w-12 h-12 mx-auto animate-pulse" />
+          <p className="mt-4 text-sm text-petanque-bois">Activation de ton compte…</p>
+        </div>
+      </div>
+    )
+  }
 
   const ok = status === 'success'
   return (
