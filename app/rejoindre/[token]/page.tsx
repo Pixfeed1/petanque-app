@@ -5,6 +5,7 @@ import { useParams, useRouter } from 'next/navigation'
 import { useAuth } from '../../providers/AuthProvider'
 import { FadeIn, BouleSvg } from '@/components/ui'
 import { Loader, Check } from '@/components/Icons'
+import { EmailSuggestion } from '@/components/EmailSuggestion'
 
 interface Preview { valid: boolean; playerName: string; clubName: string; alreadyLinked: boolean }
 
@@ -138,7 +139,10 @@ export default function RejoindrePage() {
     {title}{errBox}
     <div className="space-y-3">
       {mode === 'signup' && input({ type: 'text', placeholder: 'Ton nom', value: fullName, onChange: e => setFullName(e.target.value) })}
-      {input({ type: 'email', placeholder: 'Email', value: email, onChange: e => setEmail(e.target.value) })}
+      <div>
+        {input({ type: 'email', placeholder: 'Email', value: email, onChange: e => setEmail(e.target.value) })}
+        {mode === 'signup' && <EmailSuggestion value={email} onAccept={setEmail} />}
+      </div>
       {input({ type: 'password', placeholder: 'Mot de passe (min. 8)', value: password, onChange: e => setPassword(e.target.value) })}
       <button
         onClick={mode === 'signup' ? signupThenAccept : loginThenAccept}

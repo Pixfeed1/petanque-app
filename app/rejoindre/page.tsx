@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useAuth } from '../providers/AuthProvider'
 import { FadeIn, BouleSvg } from '@/components/ui'
 import { Loader } from '@/components/Icons'
+import { EmailSuggestion } from '@/components/EmailSuggestion'
 
 // Adhésion par CODE CLUB : le joueur entre le code, choisit son nom dans la liste,
 // puis (au besoin) crée un compte ou se connecte, et sa fiche est liée.
@@ -114,7 +115,10 @@ export default function RejoindreCodePage() {
         <>
           <div className="pt-2 border-t border-petanque-sable-bord/50" />
           {mode === 'signup' && input({ type: 'text', placeholder: 'Ton nom', value: fullName, onChange: e => setFullName(e.target.value) })}
-          {input({ type: 'email', placeholder: 'Email', value: email, onChange: e => setEmail(e.target.value) })}
+          <div>
+            {input({ type: 'email', placeholder: 'Email', value: email, onChange: e => setEmail(e.target.value) })}
+            {mode === 'signup' && <EmailSuggestion value={email} onAccept={setEmail} />}
+          </div>
           {input({ type: 'password', placeholder: 'Mot de passe (min. 8)', value: password, onChange: e => setPassword(e.target.value) })}
         </>
       )}

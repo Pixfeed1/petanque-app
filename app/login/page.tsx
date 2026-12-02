@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import { useLoginForm, AuthTab } from '@/hooks/auth'
+import { EmailSuggestion } from '@/components/EmailSuggestion'
 import { Boule, Email, Lock, User, Building, Eye, EyeOff, Loader, Check, Google, Apple, ArrowLeft } from '@/components/Icons'
 
 // Icones
@@ -343,6 +344,7 @@ function SignupForm({ form }: FormProps) {
         onChange={form.setEmail}
         onKeyPress={form.handleKeyPress}
         isValid={form.isEmailValid}
+        suggest
       />
 
       <PasswordInput
@@ -352,7 +354,7 @@ function SignupForm({ form }: FormProps) {
         onKeyPress={form.handleKeyPress}
         showPassword={form.showPassword}
         onToggleShow={() => form.setShowPassword(!form.showPassword)}
-        placeholder="Minimum 6 caractères"
+        placeholder="Minimum 8 caractères"
       />
 
       <div>
@@ -444,9 +446,11 @@ interface EmailInputProps {
   onKeyPress: (e: React.KeyboardEvent) => void
   isValid: boolean
   autoFocus?: boolean
+  /** Propose une correction en cas de faute de frappe dans le domaine (inscription). */
+  suggest?: boolean
 }
 
-function EmailInput({ value, onChange, onKeyPress, isValid, autoFocus }: EmailInputProps) {
+function EmailInput({ value, onChange, onKeyPress, isValid, autoFocus, suggest }: EmailInputProps) {
   return (
     <div>
       <label className="block text-sm font-medium text-gray-700 mb-2">Adresse email</label>
@@ -474,6 +478,7 @@ function EmailInput({ value, onChange, onKeyPress, isValid, autoFocus }: EmailIn
       {value && !isValid && (
         <p className="mt-1.5 text-xs text-red-600">Adresse email invalide (ex. : nom@exemple.fr)</p>
       )}
+      {suggest && <EmailSuggestion value={value} onAccept={onChange} />}
     </div>
   )
 }
