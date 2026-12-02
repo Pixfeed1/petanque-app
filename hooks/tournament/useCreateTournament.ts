@@ -31,6 +31,8 @@ export interface TournamentFormData {
   meleeRotation: 'par_tour' | 'par_match'
   // Nombre de parties fixé à l'avance (2/3/4). 0 = illimité (rotations manuelles).
   nombreParties: number
+  // Mêlée fixe : tableau à élimination directe dès le premier tour, sans poules.
+  eliminationDirecte: boolean
   qualifiedPerPoule: number
   consolante: boolean
   mixiteObligatoire: boolean
@@ -85,6 +87,7 @@ const initialFormData: TournamentFormData = {
   eliminationFormat: 'simple',
   meleeRotation: 'par_tour',
   nombreParties: 0,
+  eliminationDirecte: false,
   qualifiedPerPoule: 2,
   consolante: false,
   mixiteObligatoire: false,
@@ -264,6 +267,13 @@ export function useCreateTournament(): UseCreateTournamentReturn {
         }
         // Effectif non multiple de la taille d'équipe : accepté (exempts tournants
         // en tournante, dernière équipe incomplète en fixe — expliqué au Step3).
+
+        // Tableau à élimination directe : 16 équipes maximum (huitièmes de finale).
+        const nbTeams = Math.ceil(totalPlayers / getPlayersPerTeam())
+        if (formData.mode === 'melee_fixe' && formData.eliminationDirecte && nbTeams > 16) {
+          setValidationError(`L'élimination directe accepte 16 équipes maximum, tu en as ${nbTeams}. Retire des joueurs, ou choisis « Poules puis phases finales » ou « Concours en parties » à l'étape 2.`)
+          return
+        }
       }
     }
 

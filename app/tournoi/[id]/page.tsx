@@ -129,7 +129,7 @@ export default function TournamentDetailPage() {
   useEffect(() => {
     if (!matches || matches.length === 0) { setCurrentPhase('poules'); return }
     const hasFinale = matches.some(m => m.type === 'finale' || m.type === 'petite_finale')
-    const hasElim = matches.some(m => m.type === 'huitieme' || m.type === 'quart' || m.type === 'demi')
+    const hasElim = matches.some(m => m.type === 'huitieme' || m.type === 'quart' || m.type === 'demi' || m.type === 'bye' || String(m.type || '').startsWith('de:'))
     if (hasFinale) setCurrentPhase('finale')
     else if (hasElim) setCurrentPhase('elimination')
     else setCurrentPhase('poules')
@@ -211,8 +211,16 @@ export default function TournamentDetailPage() {
 
   const recentActivity = useMemo(() => {
     return [...matches]
-      .filter(m => m.status === 'termine' && m.score_a !== null && m.score_b !== null)
-      .sort((a: any, b: any) => (b.tour || 0) - (a.tour || 0))
+      // Les « bye » du tableau (qualifiés directs) ne sont pas des matchs joués.
+      .filter(m => m.status === 'termine' && m.score_a !== null && m.score_b !== null && m.type !== 'bye')
+      // Tri par dernière mise à jour : les matchs du tableau ont tous tour = 1,
+      // un tri par tour ferait passer la finale derrière les matchs de poule.
+      .sort((a: any, b: any) => {
+        const ta = Date.parse(a.updated_at || '') || 0
+        const tb = Date.parse(b.updated_at || '') || 0
+        if (tb !== ta) return tb - ta
+        return (b.tour || 0) - (a.tour || 0)
+      })
       .slice(0, 4)
   }, [matches])
 
@@ -255,7 +263,9 @@ export default function TournamentDetailPage() {
     const pouleSizeCfg = (tournament?.settings as any)?.pouleSize || 6
     const nbPoules = poulesSet.size > 0 ? poulesSet.size : Math.max(1, Math.ceil(teams.length / pouleSizeCfg))
     const qpp = (tournament?.settings as any)?.qualifiedPerPoule || 2
-    const nbQualifies = Math.max(2, nbPoules * qpp)
+    // Élimination directe : toutes les équipes entrent dans le tableau, sans poules.
+    const directElim = !!tournament?.settings?.eliminationDirecte
+    const nbQualifies = directElim ? Math.max(2, teams.length) : Math.max(2, nbPoules * qpp)
     const bracketSize = Math.pow(2, Math.ceil(Math.log2(nbQualifies)))
 
     // Un tour s'affiche s'il est prevu par la config OU s'il existe deja en base
@@ -264,7 +274,7 @@ export default function TournamentDetailPage() {
     const showDemi = bracketSize >= 4 || hasD
     const anyFinalsStarted = has8 || hasQ || hasD || hasF
 
-    const steps = [
+    const steps = directElim ? [] : [
       { id: 'poules', label: 'Poules', done: poulesDone, current: !poulesDone && !anyFinalsStarted },
     ]
     if (showHuit) steps.push({ id: 'huit', label: '8e', done: _8Done, current: has8 && !_8Done })
@@ -332,7 +342,14 @@ export default function TournamentDetailPage() {
       // création du tournoi (pas de poules à générer ici).
       if (tournament.mode !== 'melee_tournante' && tournament.mode !== 'personnalise') {
         const partiesMode = !!tournament.settings.nombreParties
-        if (partiesMode) {
+        if (tournament.settings.eliminationDirecte) {
+          // Élimination directe : le tableau est tiré au sort au démarrage.
+          const hasBracket = matches.some(m => ['huitieme', 'quart', 'demi', 'finale', 'bye'].includes(m.type || '') || (m.type || '').startsWith('de:'))
+          if (!hasBracket) {
+            const ok = await generateEliminationPhases()
+            if (!ok) { showError('Le tableau n\'a pas pu être tiré — le tournoi n\'a pas démarré.'); return }
+          }
+        } else if (partiesMode) {
           // MODE « N PARTIES » à équipes fixes : la partie 1 est un match par équipe
           // (adversaires tirés), pas des poules. Généré seulement si rien n'existe.
           if (matches.length === 0) {

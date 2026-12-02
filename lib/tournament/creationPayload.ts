@@ -49,6 +49,9 @@ export interface CreationComposition {
   mixiteAdversaire?: boolean
   /** Nombre de parties fixé (2/3/4). Structure le tournoi en rondes : une partie = un match par équipe. */
   nombreParties?: number
+  /** Mêlée fixe à élimination directe : équipes créées, mais aucun match ici —
+   * le tableau est tiré au sort au démarrage du tournoi. */
+  eliminationDirecte?: boolean
   /** Équilibrage par niveau cumulé : compose des équipes homogènes et ensemence les poules
    * à partir de l'historique inter-concours des joueurs (au lieu d'un tirage aléatoire). */
   equilibrageNiveau?: boolean
@@ -131,6 +134,10 @@ export function buildTeamsAndMatches(
     teams.push({ name: `Équipe ${teams.length + 1}`, joueur_ids: unassignedIds })
     unassignedCount = 0
     unassignedIds = []
+  }
+
+  if (cfg.mode === 'melee_fixe' && cfg.eliminationDirecte) {
+    return { teams, matches: [], unassignedCount }
   }
 
   // Équipes pour le tirage : id = index dans le tableau teams

@@ -501,6 +501,64 @@ function Step2({ formData, updateFormField }: any) {
         </div>
       </div>
 
+      {/* Mêlée fixe : le déroulement se choisit ici, bien en vue — il était
+          caché à l'étape Options et les organisateurs ne trouvaient que les poules. */}
+      {formData.mode === 'melee_fixe' && (() => {
+        const deroulement = formData.eliminationDirecte ? 'elimination' : formData.nombreParties > 0 ? 'parties' : 'poules'
+        const choose = (d: 'poules' | 'parties' | 'elimination') => {
+          updateFormField('eliminationDirecte', d === 'elimination')
+          updateFormField('nombreParties', d === 'parties' ? (formData.nombreParties || 3) : 0)
+        }
+        const options = [
+          { value: 'poules' as const, title: 'Poules puis phases finales', desc: 'Matchs de poule, puis les meilleures équipes jouent quarts, demis et finale.' },
+          { value: 'parties' as const, title: 'Concours en parties', desc: 'Chaque équipe joue 2, 3 ou 4 parties contre des adversaires différents, puis classement.' },
+          { value: 'elimination' as const, title: 'Élimination directe', desc: "Tableau tiré au sort : l'équipe qui perd est éliminée, jusqu'à la finale." },
+        ]
+        return (
+          <div>
+            <p className="text-[10px] font-medium text-petanque-bois uppercase tracking-[0.16em] mb-4">Déroulement du concours</p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {options.map((o) => {
+                const sel = deroulement === o.value
+                return (
+                  <button
+                    key={o.value}
+                    onClick={() => choose(o.value)}
+                    className={`text-left p-4 rounded-xl bg-white transition-colors ${
+                      sel ? 'border-[1.5px] border-petanque-vert bg-petanque-vert-pale/30' : 'border border-petanque-sable-bord hover:border-petanque-bois/50'
+                    }`}
+                  >
+                    <h4 className="font-medium text-petanque-vert-fonce text-sm mb-1">{o.title}</h4>
+                    <p className="text-xs text-petanque-bois leading-relaxed">{o.desc}</p>
+                  </button>
+                )
+              })}
+            </div>
+            {deroulement === 'parties' && (
+              <div className="flex items-center gap-2 mt-3">
+                <span className="text-sm text-petanque-vert-fonce">Nombre de parties :</span>
+                {[2, 3, 4].map(n => (
+                  <button
+                    key={n}
+                    onClick={() => updateFormField('nombreParties', n)}
+                    className={`w-10 h-10 rounded-lg font-mono text-sm transition-colors ${
+                      formData.nombreParties === n ? 'bg-petanque-vert text-white' : 'bg-white border border-petanque-sable-bord text-petanque-vert-fonce hover:border-petanque-vert/40'
+                    }`}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
+            )}
+            {deroulement === 'elimination' && (
+              <p className="text-xs text-petanque-bois mt-3">
+                16 équipes maximum. Si le nombre d'équipes ne tombe pas juste, certaines sont exemptes au premier tour, comme en concours.
+              </p>
+            )}
+          </div>
+        )
+      })()}
+
       <div>
         <p className="text-[10px] font-medium text-petanque-bois uppercase tracking-[0.16em] mb-4">Format d'équipe</p>
         <div className="grid grid-cols-3 gap-3">
@@ -749,6 +807,9 @@ function Step4({ formData, updateFormField, isClubPlan, availablePlayers }: any)
       {/* En mode Personnalisé, poules / qualifiés / nombre de parties se règlent dans
           l'éditeur de règles ci-dessous (pas de doublon). */}
       {formData.mode !== 'personnalise' && (<>
+      {/* Mêlée fixe en parties ou en élimination directe (choisi à l'étape 2) :
+          pas de poules, donc pas de réglages de poules. */}
+      {!(formData.mode === 'melee_fixe' && (formData.eliminationDirecte || formData.nombreParties > 0)) && (<>
       <div className="space-y-3">
         <label className="block text-[11px] font-medium text-petanque-bois uppercase tracking-[0.16em]">Répartition des poules</label>
         {nbEquipes < 3 ? (
@@ -807,6 +868,10 @@ function Step4({ formData, updateFormField, isClubPlan, availablePlayers }: any)
         </div>
       )}
 
+      </>)}
+
+      {/* En mêlée fixe, le nombre de parties se choisit à l'étape 2 (Déroulement). */}
+      {formData.mode !== 'melee_fixe' && (
       <div>
         <label className="block text-[11px] font-medium text-petanque-bois uppercase tracking-[0.16em] mb-2">Nombre de parties</label>
         <select
@@ -825,6 +890,7 @@ function Step4({ formData, updateFormField, isClubPlan, availablePlayers }: any)
             : 'Nombre de parties fixé : mêmes équipes, adversaires re-tirés à chaque partie, puis classement par équipe. (Sinon : poules → phases finales.)'}
         </p>
       </div>
+      )}
       </>)}
 
       {formData.mode === 'melee_tournante' && (
@@ -1072,7 +1138,11 @@ function Step5({ formData, getTotalPlayers, getEstimatedTeams, getEstimatedPools
     { label: 'Points max', value: formData.maxPoints },
     { label: 'Joueurs', value: getTotalPlayers() },
     { label: 'Équipes', value: getEstimatedTeams() },
-    { label: 'Poules', value: getEstimatedPools() },
+    formData.mode === 'melee_fixe' && formData.eliminationDirecte
+      ? { label: 'Déroulement', value: 'Élimination directe' }
+      : formData.mode === 'melee_fixe' && formData.nombreParties > 0
+        ? { label: 'Déroulement', value: `${formData.nombreParties} parties` }
+        : { label: 'Poules', value: getEstimatedPools() },
     { label: 'Terrains', value: formData.terrains > 0 ? formData.terrains : 'Aucun' }
   ]
 

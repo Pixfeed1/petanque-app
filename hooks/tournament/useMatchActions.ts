@@ -34,7 +34,7 @@ interface UseMatchActionsReturn {
   // Actions
   generatePoules: () => Promise<boolean>
   generatePartie: (partieNum: number) => Promise<boolean>
-  generateEliminationPhases: () => Promise<void>
+  generateEliminationPhases: () => Promise<boolean>
   generateFinales: () => Promise<void>
   generateNextEliminationRound: () => Promise<void>
   assignTerrain: (matchId: string, terrain: number) => Promise<void>
@@ -401,166 +401,178 @@ export function useMatchActions({
   /**
    * Génère les phases éliminatoires après les poules
    */
-  const generateEliminationPhases = useCallback(async () => {
-    if (!tournament) return
+  const generateEliminationPhases = useCallback(async (): Promise<boolean> => {
+    if (!tournament) return false
 
-    // Vérifier que tous les matchs de poule sont terminés
-    const pouleMatches = matches.filter(m => m.type === 'poule')
-    const allPouleMatchesFinished = pouleMatches.every(m => m.status === 'termine')
-
-    if (!allPouleMatchesFinished) {
-      notify.warning('Tous les matchs de poule doivent être terminés avant de générer les phases finales')
-      return
-    }
-
-    // Calculer le classement de chaque poule
-    const qualifiedPerPoule = tournament.settings.qualifiedPerPoule || 2
-    const pouleNames = [...new Set(pouleMatches.map(m => m.poule))]
-
-    // Vérifier avec ValidationService qu'aucune poule n'a un nom null/undefined
-    const pouleValidation = ValidationService.validatePouleNames(pouleNames as string[])
-    if (!pouleValidation.valid) {
-      console.error('❌ ERREUR : Poules sans nom détectées !', pouleNames.filter(p => !p))
-      notify.error(pouleValidation.error || 'Erreur de validation des poules')
-      return
-    }
-
-    const qualified: Array<{ team: Team; poule: string }> = []
     // Candidats à la petite finale quand la phase finale démarre directement
     // par une finale sèche (2 qualifiés → pas de demi-finales) : les équipes
     // classées juste derrière les qualifiées.
     const thirdPlaceCandidates: Team[] = []
+    let reorderedQualified: Team[]
 
-    for (const pouleName of pouleNames) {
-      if (!pouleName) continue
+    if (tournament.settings.eliminationDirecte) {
+      // Concours à élimination directe : pas de poules, toutes les équipes
+      // entrent dans le tableau, placées par tirage au sort intégral.
+      if (teams.length < 2) {
+        notify.warning('Il faut au moins 2 équipes pour tirer le tableau')
+        return false
+      }
+      reorderedQualified = TirageService.fisherYatesShuffle(teams)
+    } else {
+      // Vérifier que tous les matchs de poule sont terminés
+      const pouleMatches = matches.filter(m => m.type === 'poule')
+      const allPouleMatchesFinished = pouleMatches.every(m => m.status === 'termine')
 
-      // Équipes de cette poule
-      const pouleTeamIds = new Set<string>()
-      pouleMatches
-        .filter(m => m.poule === pouleName)
-        .forEach(m => {
-          if (m.equipe_a_id) pouleTeamIds.add(m.equipe_a_id)
-          if (m.equipe_b_id) pouleTeamIds.add(m.equipe_b_id)
+      if (!allPouleMatchesFinished) {
+        notify.warning('Tous les matchs de poule doivent être terminés avant de générer les phases finales')
+        return false
+      }
+
+      // Calculer le classement de chaque poule
+      const qualifiedPerPoule = tournament.settings.qualifiedPerPoule || 2
+      const pouleNames = [...new Set(pouleMatches.map(m => m.poule))]
+
+      // Vérifier avec ValidationService qu'aucune poule n'a un nom null/undefined
+      const pouleValidation = ValidationService.validatePouleNames(pouleNames as string[])
+      if (!pouleValidation.valid) {
+        console.error('❌ ERREUR : Poules sans nom détectées !', pouleNames.filter(p => !p))
+        notify.error(pouleValidation.error || 'Erreur de validation des poules')
+        return false
+      }
+
+      const qualified: Array<{ team: Team; poule: string }> = []
+
+      for (const pouleName of pouleNames) {
+        if (!pouleName) continue
+
+        // Équipes de cette poule
+        const pouleTeamIds = new Set<string>()
+        pouleMatches
+          .filter(m => m.poule === pouleName)
+          .forEach(m => {
+            if (m.equipe_a_id) pouleTeamIds.add(m.equipe_a_id)
+            if (m.equipe_b_id) pouleTeamIds.add(m.equipe_b_id)
+          })
+
+        const pouleTeams = teams.filter(t => pouleTeamIds.has(t.id))
+
+        // Calculer stats pour chaque équipe avec StatsService
+        const teamStatsForPoule = pouleTeams.map(team => {
+          const teamPouleMatches = pouleMatches.filter(m =>
+            m.poule === pouleName &&
+            (m.equipe_a_id === team.id || m.equipe_b_id === team.id) &&
+            m.status === 'termine'
+          )
+
+          const matchesForService = teamPouleMatches.map(m => ({
+            id: m.id,
+            tournoi_id: tournament?.id || '',
+            equipe_a_id: m.equipe_a_id || null,
+            equipe_b_id: m.equipe_b_id || null,
+            equipe_a: m.equipe_a as any,
+            equipe_b: m.equipe_b as any,
+            score_a: m.score_a ?? null,
+            score_b: m.score_b ?? null,
+            tour: m.tour || 0,
+            terrain: m.terrain ?? null,
+            status: m.status as any,
+            type: m.type as any,
+            poule: m.poule || null,
+            round: null,
+            manches_json: m.manches_json || null,
+            started_at: m.started_at || null,
+            ended_at: m.ended_at || null,
+            validated_at: m.validated_at || null,
+            played_at: m.played_at || null,
+            proposed_by: null,
+            proposed_at: null,
+            winner_id: null,
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString()
+          }))
+
+          const stats = StatsService.calculateTeamStats(team.id, team.name, matchesForService as MatchType[], !!tournament?.settings?.fairPlay)
+
+          return {
+            team,
+            victories: stats.victories,
+            difference: stats.difference,
+            pointsFor: stats.pointsFor,
+            stats
+          }
         })
 
-      const pouleTeams = teams.filter(t => pouleTeamIds.has(t.id))
+        // FIX BUG : passer matches + poule pour activer le départage par
+        // confrontation directe (3e critère FIPJP). Sans ces arguments, deux
+        // équipes à égalité de points/différence étaient classées à
+        // l'alphabétique, pouvant qualifier la mauvaise équipe.
+        const pouleMatchesForRanking = pouleMatches
+          .filter(m => m.poule === pouleName && m.status === 'termine')
+          .map(m => ({
+            equipe_a_id: m.equipe_a_id || null,
+            equipe_b_id: m.equipe_b_id || null,
+            poule: m.poule || null,
+            status: m.status,
+            score_a: m.score_a ?? null,
+            score_b: m.score_b ?? null
+          })) as MatchType[]
 
-      // Calculer stats pour chaque équipe avec StatsService
-      const teamStatsForPoule = pouleTeams.map(team => {
-        const teamPouleMatches = pouleMatches.filter(m =>
-          m.poule === pouleName &&
-          (m.equipe_a_id === team.id || m.equipe_b_id === team.id) &&
-          m.status === 'termine'
+        // Trier avec StatsService.sortTeamsByFIPJPRules (confrontation directe incluse)
+        const rankings = StatsService.sortTeamsByFIPJPRules(
+          teamStatsForPoule.map(t => ({
+            id: t.team.id,
+            name: t.team.name,
+            played: t.stats.played,
+            victories: t.stats.victories,
+            defeats: t.stats.defeats,
+            draws: t.stats.draws,
+            pointsFor: t.stats.pointsFor,
+            pointsAgainst: t.stats.pointsAgainst,
+            difference: t.stats.difference,
+            points: t.stats.points
+          })),
+          pouleMatchesForRanking,
+          pouleName,
+          !!tournament?.settings?.fairPlay
+        ).map(stats => teamStatsForPoule.find(t => t.team.id === stats.id))
+          .filter((teamStat): teamStat is typeof teamStatsForPoule[number] => teamStat !== undefined)
+
+        // Prendre les N premiers qualifiés
+        qualified.push(...rankings.slice(0, qualifiedPerPoule).map(r => ({
+          team: r.team,
+          poule: pouleName
+        })))
+
+        // Une seule poule → les 3e et 4e jouent la petite finale ; plusieurs
+        // poules → le premier non-qualifié de chaque poule est candidat.
+        const nextBestCount = pouleNames.length === 1 ? 2 : 1
+        thirdPlaceCandidates.push(
+          ...rankings.slice(qualifiedPerPoule, qualifiedPerPoule + nextBestCount).map(r => r.team)
         )
+      }
 
-        const matchesForService = teamPouleMatches.map(m => ({
-          id: m.id,
-          tournoi_id: tournament?.id || '',
-          equipe_a_id: m.equipe_a_id || null,
-          equipe_b_id: m.equipe_b_id || null,
-          equipe_a: m.equipe_a as any,
-          equipe_b: m.equipe_b as any,
-          score_a: m.score_a ?? null,
-          score_b: m.score_b ?? null,
-          tour: m.tour || 0,
-          terrain: m.terrain ?? null,
-          status: m.status as any,
-          type: m.type as any,
-          poule: m.poule || null,
-          round: null,
-          manches_json: m.manches_json || null,
-          started_at: m.started_at || null,
-          ended_at: m.ended_at || null,
-          validated_at: m.validated_at || null,
-          played_at: m.played_at || null,
-          proposed_by: null,
-          proposed_at: null,
-          winner_id: null,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString()
-        }))
+      if (qualified.length === 0) {
+        notify.warning('Aucune équipe qualifiée trouvée')
+        return false
+      }
 
-        const stats = StatsService.calculateTeamStats(team.id, team.name, matchesForService as MatchType[], !!tournament?.settings?.fairPlay)
+      // Seeding avec BracketService
+      const nbQualifiedPerPoule = tournament.settings.qualifiedPerPoule || 2
 
-        return {
-          team,
-          victories: stats.victories,
-          difference: stats.difference,
-          pointsFor: stats.pointsFor,
-          stats
-        }
-      })
-
-      // FIX BUG : passer matches + poule pour activer le départage par
-      // confrontation directe (3e critère FIPJP). Sans ces arguments, deux
-      // équipes à égalité de points/différence étaient classées à
-      // l'alphabétique, pouvant qualifier la mauvaise équipe.
-      const pouleMatchesForRanking = pouleMatches
-        .filter(m => m.poule === pouleName && m.status === 'termine')
-        .map(m => ({
-          equipe_a_id: m.equipe_a_id || null,
-          equipe_b_id: m.equipe_b_id || null,
-          poule: m.poule || null,
-          status: m.status,
-          score_a: m.score_a ?? null,
-          score_b: m.score_b ?? null
-        })) as MatchType[]
-
-      // Trier avec StatsService.sortTeamsByFIPJPRules (confrontation directe incluse)
-      const rankings = StatsService.sortTeamsByFIPJPRules(
-        teamStatsForPoule.map(t => ({
-          id: t.team.id,
-          name: t.team.name,
-          played: t.stats.played,
-          victories: t.stats.victories,
-          defeats: t.stats.defeats,
-          draws: t.stats.draws,
-          pointsFor: t.stats.pointsFor,
-          pointsAgainst: t.stats.pointsAgainst,
-          difference: t.stats.difference,
-          points: t.stats.points
+      const reorderedTeamsData = BracketService.applySeedingByRank(
+        qualified.map(q => ({
+          id: q.team.id,
+          name: q.team.name,
+          poule: q.poule
         })),
-        pouleMatchesForRanking,
-        pouleName,
-        !!tournament?.settings?.fairPlay
-      ).map(stats => teamStatsForPoule.find(t => t.team.id === stats.id))
-        .filter((teamStat): teamStat is typeof teamStatsForPoule[number] => teamStat !== undefined)
-
-      // Prendre les N premiers qualifiés
-      qualified.push(...rankings.slice(0, qualifiedPerPoule).map(r => ({
-        team: r.team,
-        poule: pouleName
-      })))
-
-      // Une seule poule → les 3e et 4e jouent la petite finale ; plusieurs
-      // poules → le premier non-qualifié de chaque poule est candidat.
-      const nextBestCount = pouleNames.length === 1 ? 2 : 1
-      thirdPlaceCandidates.push(
-        ...rankings.slice(qualifiedPerPoule, qualifiedPerPoule + nextBestCount).map(r => r.team)
+        nbQualifiedPerPoule,
+        pouleNames.length
       )
+
+      reorderedQualified = reorderedTeamsData
+        .map(data => qualified.find(q => q.team.id === data.id)?.team)
+        .filter((team): team is Team => team !== undefined)
     }
-
-    if (qualified.length === 0) {
-      notify.warning('Aucune équipe qualifiée trouvée')
-      return
-    }
-
-    // Seeding avec BracketService
-    const nbQualifiedPerPoule = tournament.settings.qualifiedPerPoule || 2
-
-    const reorderedTeamsData = BracketService.applySeedingByRank(
-      qualified.map(q => ({
-        id: q.team.id,
-        name: q.team.name,
-        poule: q.poule
-      })),
-      nbQualifiedPerPoule,
-      pouleNames.length
-    )
-
-    const reorderedQualified: Team[] = reorderedTeamsData
-      .map(data => qualified.find(q => q.team.id === data.id)?.team)
-      .filter((team): team is Team => team !== undefined)
 
     // Double élimination (plan Club) : à partir de 3 équipes, on génère tout le
     // squelette (WB + LB + grande finale) côté serveur via le réducteur. En deçà
@@ -580,11 +592,12 @@ export function useMatchActions({
         }
         notify.success(`Phase à double élimination générée pour ${reorderedQualified.length} équipes`)
         await loadTournamentData()
+        return true
       } catch (error) {
         console.error('Erreur génération double élimination:', error)
         notify.error(`Erreur lors de la génération de la double élimination : ${error instanceof Error ? error.message : 'inconnue'}`)
+        return false
       }
-      return
     }
 
     // FIX : message clair EN AMONT au-delà de 16 qualifiés (l'élimination directe
@@ -592,10 +605,13 @@ export function useMatchActions({
     // masquée par le catch générique et l'organisateur restait bloqué sans savoir quoi faire.
     if (reorderedQualified.length > 16) {
       notify.error(
-        `Trop d'équipes qualifiées (${reorderedQualified.length}) pour une élimination directe (max 16). ` +
-        `Réduisez le nombre de qualifiés par poule, agrandissez les poules, ou passez en double élimination.`
+        tournament.settings.eliminationDirecte
+          ? `Trop d'équipes (${reorderedQualified.length}) pour un tableau à élimination directe (16 maximum pour l'instant). ` +
+            `Choisis plutôt « Poules puis phases finales » ou un concours en parties.`
+          : `Trop d'équipes qualifiées (${reorderedQualified.length}) pour une élimination directe (max 16). ` +
+            `Réduisez le nombre de qualifiés par poule, agrandissez les poules, ou passez en double élimination.`
       )
-      return
+      return false
     }
 
     try {
@@ -646,9 +662,11 @@ export function useMatchActions({
       const byeMsg = nbByes > 0 ? ` (${nbByes} exempt${nbByes > 1 ? 's' : ''})` : ''
       notify.success(`Phases éliminatoires générées : ${nbMatches} match(s) de ${matchType}${byeMsg}`)
       await loadTournamentData()
+      return true
     } catch (error) {
       console.error('Erreur génération phases finales:', error)
       notify.error('Erreur lors de la génération des phases finales')
+      return false
     }
   }, [tournament, teams, matches, loadTournamentData, notify])
 

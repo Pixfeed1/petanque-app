@@ -211,3 +211,21 @@ describe('buildTeamsAndMatches — effectifs non multiples', () => {
     expect(r.matches.filter(m => m.type !== 'exempt')).toHaveLength(2)
   })
 })
+
+describe('buildTeamsAndMatches — mêlée fixe à élimination directe', () => {
+  it('forme les équipes sans créer de match (le tableau est tiré au démarrage)', () => {
+    const cfg: CreationComposition = { format: 'doublette', mode: 'melee_fixe', mixiteObligatoire: false, pouleSize: 4, terrains: 0, eliminationDirecte: true }
+    const r = buildTeamsAndMatches(cfg, players(10))
+    expect(r.teams).toHaveLength(5)
+    expect(r.matches).toHaveLength(0)
+    expect(new Set(r.teams.flatMap(t => t.joueur_ids)).size).toBe(10)
+  })
+
+  it('effectif impair : la dernière équipe est incomplète, personne de perdu', () => {
+    const cfg: CreationComposition = { format: 'doublette', mode: 'melee_fixe', mixiteObligatoire: false, pouleSize: 4, terrains: 0, eliminationDirecte: true }
+    const r = buildTeamsAndMatches(cfg, players(11))
+    expect(r.teams).toHaveLength(6)
+    expect(r.matches).toHaveLength(0)
+    expect(new Set(r.teams.flatMap(t => t.joueur_ids)).size).toBe(11)
+  })
+})

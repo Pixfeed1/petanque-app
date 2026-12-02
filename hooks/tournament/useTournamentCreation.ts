@@ -215,6 +215,7 @@ export function useTournamentCreation({
             mixiteObligatoire: formData.mixiteObligatoire,
             mixiteAdversaire: formData.mixiteAdversaire,
             nombreParties: formData.nombreParties || 0,
+            eliminationDirecte: formData.mode === 'melee_fixe' && formData.eliminationDirecte,
             equilibrageNiveau: formData.equilibrageNiveau,
             pouleSize: formData.pouleSize,
             terrains: formData.terrains,
@@ -250,6 +251,8 @@ export function useTournamentCreation({
         eliminationFormat: formData.eliminationFormat,
         meleeRotation: isMeleeTournante ? formData.meleeRotation : null,
         nombreParties: formData.nombreParties || 0,
+        // Tableau à élimination directe : tiré au sort au démarrage, sans poules.
+        eliminationDirecte: formData.mode === 'melee_fixe' && formData.eliminationDirecte,
         qualifiedPerPoule: formData.qualifiedPerPoule,
         consolante: formData.consolante,
         fairPlay: formData.fairPlay,
@@ -262,7 +265,7 @@ export function useTournamentCreation({
         players: allPlayerIds,
         // Poules/matchs créés dans le même appel → poules_created dès la création
         // (sauf mode choisi où l'organisateur compose ensuite).
-        poules_created: formData.mode !== 'choisi',
+        poules_created: formData.mode !== 'choisi' && !(formData.mode === 'melee_fixe' && formData.eliminationDirecte),
       }
       if (isMeleeTournante) {
         settings.melee_tournante_players = allPlayerIds

@@ -109,7 +109,7 @@ export const createTournoiSchema = z.object({
   format: z.enum(['tete_a_tete', 'doublette', 'triplette'], {
     message: 'Format invalide (tete_a_tete, doublette ou triplette)'
   }),
-  terrains: z.number().int().min(1, 'Au moins 1 terrain requis').max(50),
+  terrains: z.number().int().min(0).max(50),
   max_points: z.number().int().min(1, 'Au moins 1 point requis').max(50),
   org_id: idSchema
 })
@@ -119,7 +119,7 @@ export const updateTournoiSchema = z.object({
   date_fin: z.string().datetime().optional().nullable(),
   lieu: z.string().max(200).optional().nullable(),
   status: z.enum(['preparation', 'en_cours', 'termine', 'annule']).optional(),
-  terrains: z.number().int().min(1).max(50).optional(),
+  terrains: z.number().int().min(0).max(50).optional(),
   max_points: z.number().int().min(1).max(50).optional()
 })
 
@@ -302,7 +302,8 @@ export function sanitizeTournoiSettings(input: unknown): SettingsInput {
   const out: SettingsInput = {}
 
   // Numériques bornés
-  if ('terrains' in src) out.terrains = clampInt(src.terrains, 1, 50, 4)
+  // 0 = aucun terrain déclaré (terrains optionnels : pas d'assignation)
+  if ('terrains' in src) out.terrains = clampInt(src.terrains, 0, 50, 4)
   if ('maxPoints' in src) out.maxPoints = clampInt(src.maxPoints, 7, 25, 13)
   if ('pouleSize' in src) out.pouleSize = clampInt(src.pouleSize, 2, 12, 4)
   if ('timeLimitMinutes' in src) out.timeLimitMinutes = clampInt(src.timeLimitMinutes, 5, 240, 60)
@@ -311,7 +312,7 @@ export function sanitizeTournoiSettings(input: unknown): SettingsInput {
   if ('current_round' in src) out.current_round = clampInt(src.current_round, 1, 100, 1)
 
   // Booléens
-  for (const key of ['timeLimit', 'consolante', 'fairPlay', 'recordMenes', 'allowPhotos', 'sendNotifications', 'mixiteObligatoire', 'mixiteAdversaire', 'equilibrageNiveau', 'poules_created'] as const) {
+  for (const key of ['timeLimit', 'consolante', 'fairPlay', 'recordMenes', 'allowPhotos', 'sendNotifications', 'mixiteObligatoire', 'mixiteAdversaire', 'equilibrageNiveau', 'eliminationDirecte', 'poules_created'] as const) {
     if (key in src) out[key] = toBool(src[key])
   }
 

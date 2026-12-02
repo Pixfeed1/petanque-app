@@ -20,6 +20,7 @@ export interface TournamentSettings {
   eliminationFormat?: 'simple' | 'double'
   meleeRotation?: 'par_tour' | 'par_match'
   nombreParties?: number
+  eliminationDirecte?: boolean
   mixiteObligatoire?: boolean
   mixiteAdversaire?: boolean
   qualifiedPerPoule?: number
