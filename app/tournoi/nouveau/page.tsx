@@ -781,6 +781,7 @@ function Step4({ formData, updateFormField, isClubPlan, availablePlayers }: any)
     { key: 'mixiteObligatoire', label: 'Mixité obligatoire', desc: 'H et F dans chaque équipe' },
     { key: 'consolante', label: 'Petite finale', desc: 'Match pour la 3e place' },
     { key: 'fairPlay', label: 'Mode fair-play', desc: 'Pénalités douces, esprit club' },
+    { key: 'recordMenes', label: 'Saisir le détail des mènes', desc: 'Le score est entré mène par mène pendant la partie. Sans cette case, on saisit seulement le score final (ex. 13-7).' },
     { key: 'equilibrageNiveau', label: 'Équilibrage par niveau', desc: 'Compose des équipes et des poules homogènes à partir du niveau cumulé des joueurs (historique entre concours)' }
   ]
 

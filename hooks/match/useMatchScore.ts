@@ -30,6 +30,7 @@ interface Match {
     settings?: {
       maxPoints?: number
       timeLimit?: boolean
+      recordMenes?: boolean
     }
   }
 }
@@ -60,6 +61,7 @@ interface UseMatchScoreReturn {
   // Computed
   maxPoints: number
   maxPointsPerManche: number
+  recordMenes: boolean
 
   // Actions
   updateScore: (team: 'A' | 'B', delta: number) => void
@@ -105,6 +107,10 @@ export function useMatchScore({
 
   // Computed
   const maxPoints = match?.tournoi?.settings?.maxPoints || 13
+
+  // Saisie du détail des mènes : optionnelle (réglage du tournoi, défaut false).
+  // Si false, la table de marque n'entre que le score final de la partie.
+  const recordMenes = match?.tournoi?.settings?.recordMenes === true
 
   const maxPointsPerManche = (() => {
     const format = match?.tournoi?.format
@@ -352,6 +358,7 @@ export function useMatchScore({
     lastSavedAt,
     maxPoints,
     maxPointsPerManche,
+    recordMenes,
     updateScore,
     finishMatch,
     finishManche,

@@ -27,7 +27,7 @@ export default function MatchScorePage() {
   const {
     match, loading, saving, scoreA, scoreB, manches,
     currentManche, mancheScoreA, mancheScoreB, winner,
-    elapsedTime, lastSavedAt, maxPoints, maxPointsPerManche,
+    elapsedTime, lastSavedAt, maxPoints, maxPointsPerManche, recordMenes,
     updateScore, finishMatch, finishManche, undoLastManche,
     saveProgress, formatTime
   } = useMatchScore({
@@ -37,6 +37,17 @@ export default function MatchScorePage() {
     onWarning: showWarning,
     onConfirm: confirm
   })
+
+  // Mode « score final » (quand le détail des mènes est désactivé) : deux scores à saisir.
+  const [finalA, setFinalA] = useState(0)
+  const [finalB, setFinalB] = useState(0)
+  useEffect(() => {
+    if (!recordMenes) { setFinalA(scoreA || 0); setFinalB(scoreB || 0) }
+    // Réinitialise une fois le match chargé (clé = id du match)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recordMenes, match?.id])
+
+  const clampScore = (n: number) => Math.max(0, Math.min(maxPoints, Math.round(n) || 0))
 
   // Determination role : fetch du tournoi pour comparer org_id
   useEffect(() => {
@@ -117,7 +128,9 @@ export default function MatchScorePage() {
   } else if (scoreA > 0 || scoreB > 0) {
     heroContent = <>Première à {maxPoints} gagne, <span className="accent-italic text-petanque-vert">à égalité.</span></>
   } else {
-    heroContent = <>Match prêt à démarrer, <span className="accent-italic text-petanque-vert">la mène {currentManche} t’attend.</span></>
+    heroContent = recordMenes
+      ? <>Match prêt à démarrer, <span className="accent-italic text-petanque-vert">la mène {currentManche} t’attend.</span></>
+      : <>Match prêt, <span className="accent-italic text-petanque-vert">saisis le score final.</span></>
   }
 
   return (
@@ -193,7 +206,7 @@ export default function MatchScorePage() {
                 <span>Terrain {terrainLabel(match.terrain!, (match as any).tournoi?.settings?.terrainNames)}</span>
               )}
             </>)}
-            {!winner && (<><span className="text-petanque-sable-bord">·</span><span>Mène {currentManche}</span></>)}
+            {!winner && recordMenes && (<><span className="text-petanque-sable-bord">·</span><span>Mène {currentManche}</span></>)}
           </p>
           <h1 className="text-2xl md:text-3xl lg:text-4xl font-medium text-petanque-vert-fonce tracking-tight leading-[1.1] mb-8">
             {heroContent}
@@ -257,8 +270,8 @@ export default function MatchScorePage() {
           </div>
         </FadeIn>
 
-        {/* SAISIE MÈNE EN COURS */}
-        {!winner && isAdmin && (
+        {/* SAISIE MÈNE EN COURS (mode détail des mènes) */}
+        {!winner && isAdmin && recordMenes && (
           <FadeIn delay={140}>
             <div className="bg-white border border-petanque-sable-bord/60 rounded-2xl p-5 md:p-7 mb-6">
               <div className="flex items-baseline justify-between mb-6 gap-3 flex-wrap">
@@ -363,6 +376,85 @@ export default function MatchScorePage() {
           </FadeIn>
         )}
 
+        {/* SAISIE SCORE FINAL (mode rapide, sans détail des mènes) */}
+        {!winner && isAdmin && !recordMenes && (
+          <FadeIn delay={140}>
+            <div className="bg-white border border-petanque-sable-bord/60 rounded-2xl p-5 md:p-7 mb-6">
+              <div className="flex items-baseline justify-between mb-6 gap-3 flex-wrap">
+                <span className="text-[11px] font-medium text-petanque-bois uppercase tracking-[0.18em]">Score final</span>
+                <span className="accent-italic text-petanque-bois text-sm">Saisis le score final de la partie.</span>
+              </div>
+              <div className="grid grid-cols-2 gap-3 md:gap-5">
+                {([
+                  { team: 'A' as const, name: teamAName, value: finalA, set: setFinalA },
+                  { team: 'B' as const, name: teamBName, value: finalB, set: setFinalB },
+                ]).map(({ team, name, value, set }) => (
+                  <div key={team} className="flex flex-col items-center gap-3 py-2">
+                    <p className="text-xs text-petanque-bois font-medium truncate max-w-full px-2">{name}</p>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      max={maxPoints}
+                      value={value}
+                      onChange={(e) => set(clampScore(Number(e.target.value)))}
+                      disabled={saving}
+                      aria-label={`Score final ${name}`}
+                      className="w-24 text-center font-mono text-5xl md:text-6xl font-medium text-petanque-vert-fonce leading-none tracking-tight tabular-nums bg-transparent border-b-2 border-petanque-sable-bord/60 focus:border-petanque-vert focus:outline-none disabled:opacity-50"
+                    />
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => set(clampScore(value - 1))}
+                        disabled={value === 0 || saving}
+                        className="w-14 h-12 rounded-xl border border-petanque-sable-bord/60 bg-white font-mono text-lg text-petanque-bois hover:bg-petanque-sable-pale/50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                      >
+                        −1
+                      </button>
+                      <button
+                        onClick={() => set(clampScore(value + 1))}
+                        disabled={value === maxPoints || saving}
+                        className="w-14 h-12 rounded-xl bg-petanque-vert text-petanque-sable font-mono text-lg font-medium hover:bg-petanque-vert-fonce disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
+                      >
+                        +1
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <p className="text-center mt-4 text-xs text-petanque-bois italic">
+                La partie se termine quand une équipe atteint {maxPoints} points.
+              </p>
+              <div className="mt-6 pt-5 border-t border-petanque-sable-bord/50 flex items-center justify-end">
+                <button
+                  onClick={async () => {
+                    if (finalA === finalB) { showError('Le match ne peut pas se terminer sur une égalité.'); return }
+                    const winnerName = finalA > finalB ? teamAName : teamBName
+                    const ok = await confirm({
+                      title: 'Fin du match',
+                      message: `Enregistrer ${Math.max(finalA, finalB)}–${Math.min(finalA, finalB)} pour ${winnerName} ?`
+                    })
+                    if (ok) await finishMatch(finalA, finalB, [])
+                  }}
+                  disabled={saving}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 bg-petanque-vert text-petanque-sable rounded-lg font-medium text-sm hover:bg-petanque-vert-fonce disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
+                >
+                  {saving ? (
+                    <>
+                      <Loader className="w-4 h-4 animate-spin" />
+                      Enregistrement…
+                    </>
+                  ) : (
+                    <>
+                      <Check className="w-4 h-4" />
+                      Terminer le match
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </FadeIn>
+        )}
+
         {/* TERMINÉ */}
         {winner && (
           <FadeIn delay={140}>
@@ -390,7 +482,9 @@ export default function MatchScorePage() {
                   onClick={async () => {
                     const ok = await confirm({
                       title: 'Corriger le score',
-                      message: 'Rouvrir ce match pour corriger la saisie ? Tu pourras annuler les dernières mènes puis le reterminer — le classement sera recalculé.'
+                      message: recordMenes
+                        ? 'Rouvrir ce match pour corriger la saisie ? Tu pourras annuler les dernières mènes puis le reterminer — le classement sera recalculé.'
+                        : 'Rouvrir ce match pour corriger le score ? Tu pourras saisir le bon score final — le classement sera recalculé.'
                     })
                     if (!ok) return
                     const res = await fetch(`/api/matches/${params?.id}`, {
@@ -452,7 +546,7 @@ export default function MatchScorePage() {
         )}
 
         {/* Bouton sauvegarder progression */}
-        {!winner && isAdmin && manches.length > 0 && (
+        {!winner && isAdmin && recordMenes && manches.length > 0 && (
           <div className="mt-8 flex justify-center">
             <button
               onClick={() => saveProgress(scoreA, scoreB, manches, false)}
