@@ -5,6 +5,7 @@
  */
 
 import type { Match, Joueur } from '@/lib/types'
+import { thirdPlaceTeamId } from './doubleEliminationIntegration'
 
 // Types pour les stats calculées
 export interface TeamStats {
@@ -466,6 +467,111 @@ export function sortPlayersByFIPJPRules(players: PlayerStats[]): PlayerStats[] {
     // 4. Ordre alphabétique
     return a.name.localeCompare(b.name)
   })
+}
+
+/** Match de phase finale (tableau) : pas un match de poule ni de partie. */
+export function isBracketMatch(m: Pick<Match, 'type'>): boolean {
+  const t = (m.type || '') as string
+  return ['huitieme', 'quart', 'demi', 'finale', 'petite_finale', 'elimination', 'bye'].includes(t) || t.startsWith('de:')
+}
+
+/** Une équipe du classement final, avec sa place et le tour où elle est sortie. */
+export interface RankedTeam extends TeamStats {
+  position: number
+  // null = championne ; 'poule' = sortie avant la phase finale (ou tournoi sans tableau)
+  eliminatedIn: 'finale' | 'petite_finale' | 'demi' | 'quart' | 'huitieme' | 'elimination' | 'double_elimination' | 'poule' | null
+}
+
+const KNOCKOUT_ROUNDS = ['demi', 'quart', 'huitieme', 'elimination'] as const
+
+/**
+ * CLASSEMENT FINAL d'un tournoi par équipes.
+ *
+ * Avec phase finale jouée, l'ordre suit la PLACE dans le tableau, jamais les
+ * points cumulés (un demi-finaliste ne passe pas devant le finaliste) :
+ *   1er = vainqueur de la finale, 2e = finaliste,
+ *   3e/4e = petite finale si jouée, sinon perdants des demies départagés,
+ *   puis perdants des quarts, des huitièmes…, puis équipes sorties en poule.
+ * Double élimination : 1er/2e = grande finale (ou sa revanche), 3e = perdant
+ * de la finale des repêchages, puis le reste.
+ * Sans phase finale terminée : classement de poules / parties (FIPJP).
+ *
+ * Départage à niveau égal : stats hors phase finale (exempts compris) ; en
+ * élimination directe sans poules, stats de tous les matchs joués.
+ * Les stats renvoyées sont le bilan complet de l'équipe, pour l'affichage.
+ */
+export function computeFinalRanking(
+  teams: Array<{ id: string; name: string }>,
+  matches: Match[],
+  fairPlay: boolean = false
+): RankedTeam[] {
+  const aId = (m: Match) => (m.equipe_a_id ?? m.equipe_a?.id ?? null) as string | null
+  const bId = (m: Match) => (m.equipe_b_id ?? m.equipe_b?.id ?? null) as string | null
+  const isDone = (m: Match) => m.status === 'termine' && !!aId(m) && !!bId(m) && m.score_a !== null && m.score_b !== null
+  const winnerOf = (m: Match) => m.winner_id
+    ? String(m.winner_id)
+    : ((m.score_a ?? 0) > (m.score_b ?? 0) ? aId(m) : bId(m))
+  const loserOf = (m: Match) => {
+    const w = winnerOf(m)
+    return String(aId(m)) === String(w) ? bId(m) : aId(m)
+  }
+  const done = (t: string) => matches.filter(m => m.type === t && isDone(m))
+
+  const groupMatches = matches.filter(m => !isBracketMatch(m))
+  const hasGroupStage = groupMatches.some(m => m.status === 'termine')
+  const fullStats = new Map<string, TeamStats>()
+  const tieStats = new Map<string, TeamStats>()
+  for (const t of teams) {
+    const id = String(t.id)
+    fullStats.set(id, calculateTeamStats(id, t.name, matches, fairPlay))
+    tieStats.set(id, hasGroupStage ? calculateTeamStats(id, t.name, groupMatches, fairPlay) : fullStats.get(id)!)
+  }
+
+  const ordered: string[] = []
+  const round = new Map<string, RankedTeam['eliminatedIn']>()
+  const place = (id: string | null | undefined, r: RankedTeam['eliminatedIn']) => {
+    const k = id == null ? '' : String(id)
+    if (k && fullStats.has(k) && !round.has(k)) { ordered.push(k); round.set(k, r) }
+  }
+  const sortGroup = (ids: string[]) =>
+    sortTeamsByFIPJPRules(ids.map(id => tieStats.get(id)!).filter(Boolean), hasGroupStage ? groupMatches : matches, null, fairPlay)
+      .map(s => String(s.id))
+
+  // Double élimination
+  const gf2 = done('de:GF2')[0]
+  const gf = gf2 || done('de:GF')[0]
+  if (gf) {
+    place(winnerOf(gf), null)
+    place(loserOf(gf), 'finale')
+    const third = thirdPlaceTeamId(matches
+      .filter(m => typeof m.type === 'string' && m.type.startsWith('de:'))
+      .map(m => ({ type: m.type, equipe_a_id: aId(m), equipe_b_id: bId(m), status: m.status, winner_id: m.winner_id ?? null })) as any)
+    place(third, 'double_elimination')
+    const rest = teams.map(t => String(t.id)).filter(id => !round.has(id))
+    for (const id of sortGroup(rest)) place(id, 'double_elimination')
+  }
+
+  // Tableau simple
+  const finale = done('finale')[0]
+  if (!gf && finale) {
+    place(winnerOf(finale), null)
+    place(loserOf(finale), 'finale')
+    const petite = done('petite_finale')[0]
+    if (petite) {
+      place(winnerOf(petite), 'petite_finale')
+      place(loserOf(petite), 'petite_finale')
+    }
+    for (const r of KNOCKOUT_ROUNDS) {
+      const losers = done(r).map(loserOf).filter((id): id is string => !!id && !round.has(String(id))).map(String)
+      for (const id of sortGroup(losers)) place(id, r)
+    }
+  }
+
+  // Reste : sortis en poule, ou tournoi sans phase finale terminée
+  const remaining = teams.map(t => String(t.id)).filter(id => !round.has(id))
+  for (const id of sortGroup(remaining)) place(id, 'poule')
+
+  return ordered.map((id, i) => ({ ...fullStats.get(id)!, position: i + 1, eliminatedIn: round.get(id)! }))
 }
 
 /**

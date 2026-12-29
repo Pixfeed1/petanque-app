@@ -75,10 +75,20 @@ export function useRankings({
   /**
    * Calcul optimisé du classement des équipes avec useMemo + StatsService
    */
+  // Tableaux de poules / parties : seuls les matchs hors phase finale comptent
+  // (exempts compris). Sinon une équipe qui gagne en phase finale remonte dans
+  // sa poule après coup. En élimination directe (aucun match de poule), on garde
+  // tous les matchs pour que le tableau ne soit pas vide.
+  const statsMatches = useMemo(() => {
+    const all = matches as unknown as MatchType[]
+    const group = all.filter(m => !StatsService.isBracketMatch(m))
+    return group.length > 0 ? group : all
+  }, [matches])
+
   const teamsWithStats = useMemo((): TeamWithStats[] => {
     const fairPlay = !!tournament?.settings?.fairPlay
     return teams.map(team => {
-      const stats = StatsService.calculateTeamStats(team.id, team.name, matches as unknown as MatchType[], fairPlay)
+      const stats = StatsService.calculateTeamStats(team.id, team.name, statsMatches, fairPlay)
       return {
         ...team,
         played: stats.played,
@@ -90,7 +100,7 @@ export function useRankings({
         difference: stats.difference
       }
     })
-  }, [teams, matches, tournament])
+  }, [teams, statsMatches, tournament])
 
   /**
    * Classement par poule optimisé avec confrontation directe FIPJP
